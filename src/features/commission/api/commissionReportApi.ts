@@ -139,6 +139,7 @@ export async function getPayrollEntryJobBreakdown(payrollPeriodId: string, emplo
       : Promise.resolve({ data: [] }),
     loadCrewCounter(jobIds),
   ])
+  const commissionAtByJobId = await loadCommissionDates(jobIds)
 
   const saleIds = (sales ?? []).map((s) => s.id)
   const { data: saleItems } = saleIds.length
@@ -252,7 +253,7 @@ export async function getPayrollEntryJobBreakdown(payrollPeriodId: string, emplo
       jobId: row.jobId,
       jobNumber: jobNumberById.get(row.jobId) ?? row.jobId.slice(0, 8),
       plateNumber: plateByVehicleId.get(vehicleIdByJobId.get(row.jobId) ?? '') ?? null,
-      date: row.lastCreatedAt,
+      date: commissionAtByJobId.get(row.jobId) ?? row.lastCreatedAt,
       serviceName: row.serviceId ? serviceNameById.get(row.serviceId) ?? 'Unknown service' : null,
       vehicleSizeName: vehicleSizeNameById.get(vehicleSizeIdByJobId.get(row.jobId) ?? '') ?? null,
       jobServiceNames: (serviceNamesByJobId.get(row.jobId) ?? []).join(', '),
@@ -271,6 +272,15 @@ export async function getPayrollEntryJobBreakdown(payrollPeriodId: string, emplo
   return rows
 }
 
+// When each job's commission is dated: the later of its first (non-voided) payment and pickup
+// (job_commission_dates, migration 0102) -- the same date payroll uses to place it in a period.
+async function loadCommissionDates(jobIds: string[]) {
+  const rows = await fetchRowsIn(jobIds, (ids) =>
+    supabase.from('job_commission_dates').select('job_id, commission_at').in('job_id', ids).order('job_id'),
+  )
+  return new Map(rows.map((r) => [r.job_id, r.commission_at]))
+}
+
 export async function getCommissionReport(from: string, to: string) {
   // Scoped by the JOB's own completed_at, not commission_ledger's created_at -- a correction
   // (crew recomputed, a checkout discount applied, a card fee adjusted) is inserted whenever that
@@ -279,8 +289,12 @@ export async function getCommissionReport(from: string, to: string) {
   // corrects, while still showing the original (now-wrong) entry -- same class of bug fixed in
   // generate_payroll_period() (migration 0089), just in this report's own query instead of a
   // database function.
-  const jobsInRange = await fetchAllRows(() => supabase.from('jobs').select('id').gte('completed_at', from).lte('completed_at', to).order('id'))
-  const jobIdsInRange = jobsInRange.map((j) => j.id)
+  // Dated by payment (later of paid and picked up), matching payroll -- see loadCommissionDates().
+  const jobsInRange = await fetchAllRows(() =>
+    supabase.from('job_commission_dates').select('job_id, commission_at').gte('commission_at', from).lte('commission_at', to).order('job_id'),
+  )
+  const jobIdsInRange = jobsInRange.map((j) => j.job_id)
+  const commissionAtByJobId = new Map(jobsInRange.map((j) => [j.job_id, j.commission_at]))
   if (jobIdsInRange.length === 0) return { grandTotal: 0, employees: [] }
 
   // No status filter -- a reversal row (negative commission_amount) must be summed in, not
@@ -388,7 +402,7 @@ export async function getCommissionReport(from: string, to: string) {
         jobId: jobRate.jobId,
         jobNumber: jobNumberById.get(jobRate.jobId) ?? jobRate.jobId.slice(0, 8),
         plateNumber: plateByJobId(jobRate.jobId),
-        date: jobRate.lastCreatedAt,
+        date: commissionAtByJobId.get(jobRate.jobId) ?? jobRate.lastCreatedAt,
         grossAmount: [...jobRate.lines.values()].reduce((sum, l) => (Math.abs(l.net) < 0.005 ? sum : sum + l.gross), 0),
         crewCount: crewCount(
           jobRate.jobId,

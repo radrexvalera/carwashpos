@@ -72,6 +72,14 @@ export async function markPayrollPeriodPaid(periodId: string) {
   if (error) throw error
 }
 
+// Pulls commission that became payable after the period was generated (jobs paid later) into this
+// draft period in place -- deductions and manual edits stay as they are.
+export async function refreshPayrollPeriod(periodId: string) {
+  const { data, error } = await supabase.rpc('refresh_payroll_period', { p_period_id: periodId })
+  if (error) throw new Error(error.message)
+  return data as { rows_claimed: number; amount_added: number; entries_created: number }
+}
+
 export async function deletePayrollPeriod(periodId: string) {
   const { error } = await supabase.rpc('delete_payroll_period', { p_period_id: periodId })
   if (error) throw error

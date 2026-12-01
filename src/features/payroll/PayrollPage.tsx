@@ -44,6 +44,7 @@ import {
   type PayrollDeduction,
   type PayrollPeriod,
   getPeriodDeductionSummary,
+  refreshPayrollPeriod,
 } from './api/payrollApi'
 
 type Entry = Awaited<ReturnType<typeof listPayrollEntries>>[number]
@@ -399,6 +400,25 @@ export function PayrollPage() {
     }
   }
 
+  const [refreshing, setRefreshing] = useState(false)
+  async function handleRefresh() {
+    if (!selected) return
+    setRefreshing(true)
+    try {
+      const result = await refreshPayrollPeriod(selected.id)
+      toast.success(
+        result.rows_claimed === 0
+          ? 'Already up to date — no new commission for this period'
+          : `Added ${formatMoney(result.amount_added)} of new commission`,
+      )
+      await selectPeriod(selected)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to refresh period')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   async function handleLock() {
     if (!selected) return
     try {
@@ -576,6 +596,11 @@ export function PayrollPage() {
                 {selected.start_date} → {selected.end_date} ({selected.status})
               </h2>
               <div className="flex gap-2">
+                {selected.status === 'draft' && (
+                  <Button variant="outline" disabled={refreshing} onClick={handleRefresh}>
+                    Refresh commission
+                  </Button>
+                )}
                 {selected.status === 'draft' && <Button onClick={handleLock}>Lock period</Button>}
                 {selected.status === 'locked' && <Button onClick={handleMarkPaid}>Mark as paid</Button>}
               </div>
@@ -936,6 +961,12 @@ export function PayrollPage() {
             {deleteTarget && `${deleteTarget.start_date} → ${deleteTarget.end_date}`} — this permanently removes its generated
             entries and releases any claimed commission back to be picked up by the next period generated. This can't be undone.
           </p>
+          {deleteTarget?.status === 'draft' && (
+            <p className="text-sm">
+              Just want to pick up new commission? Close this and use <span className="font-medium">Refresh commission</span>{' '}
+              instead — it keeps every deduction you've entered.
+            </p>
+          )}
           {deleteSummary && (deleteSummary.cashAdvanceCount > 0 || deleteSummary.deductionCount > 0) && (
             <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <div className="font-medium text-destructive">This also undoes deductions already entered:</div>

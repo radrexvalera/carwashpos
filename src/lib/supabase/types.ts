@@ -1379,6 +1379,14 @@ export interface Database {
         }
         Relationships: []
       }
+      job_commission_dates: {
+        Row: {
+          job_id: string
+          tenant_id: string
+          commission_at: string
+        }
+        Relationships: []
+      }
       job_board_entries: {
         Row: {
           id: string
@@ -1547,6 +1555,10 @@ export interface Database {
         Returns: Json
       }
       delete_payroll_period: {
+        Args: { p_period_id: string }
+        Returns: Json
+      }
+      refresh_payroll_period: {
         Args: { p_period_id: string }
         Returns: Json
       }
