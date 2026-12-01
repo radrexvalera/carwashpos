@@ -43,6 +43,7 @@ import {
   type PayrollAdjustment,
   type PayrollDeduction,
   type PayrollPeriod,
+  getPeriodDeductionSummary,
 } from './api/payrollApi'
 
 type Entry = Awaited<ReturnType<typeof listPayrollEntries>>[number]
@@ -93,6 +94,7 @@ export function PayrollPage() {
   const [generating, setGenerating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<PayrollPeriod | null>(null)
   const [deletingPeriod, setDeletingPeriod] = useState(false)
+  const [deleteSummary, setDeleteSummary] = useState<Awaited<ReturnType<typeof getPeriodDeductionSummary>> | null>(null)
 
   const [adjustmentDrafts, setAdjustmentDrafts] = useState<Record<string, { amount: string; reason: string }>>({})
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -172,6 +174,14 @@ export function PayrollPage() {
   useEffect(() => {
     if (printingEntryId) window.print()
   }, [printingEntryId])
+
+  useEffect(() => {
+    setDeleteSummary(null)
+    if (!deleteTarget) return
+    getPeriodDeductionSummary(deleteTarget.id)
+      .then(setDeleteSummary)
+      .catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to load deductions'))
+  }, [deleteTarget])
 
   function handlePeriodTypeChange(value: string) {
     setPeriodType(value)
@@ -926,6 +936,26 @@ export function PayrollPage() {
             {deleteTarget && `${deleteTarget.start_date} → ${deleteTarget.end_date}`} — this permanently removes its generated
             entries and releases any claimed commission back to be picked up by the next period generated. This can't be undone.
           </p>
+          {deleteSummary && (deleteSummary.cashAdvanceCount > 0 || deleteSummary.deductionCount > 0) && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+              <div className="font-medium text-destructive">This also undoes deductions already entered:</div>
+              <ul className="mt-1 list-disc pl-5">
+                {deleteSummary.cashAdvanceCount > 0 && (
+                  <li>
+                    {deleteSummary.cashAdvanceCount} cash advance deduction{deleteSummary.cashAdvanceCount === 1 ? '' : 's'} (
+                    {formatMoney(deleteSummary.cashAdvanceTotal)}) go back to the employees' outstanding balances
+                  </li>
+                )}
+                {deleteSummary.deductionCount > 0 && (
+                  <li>
+                    {deleteSummary.deductionCount} other deduction{deleteSummary.deductionCount === 1 ? '' : 's'} (
+                    {formatMoney(deleteSummary.deductionTotal)}) are removed
+                  </li>
+                )}
+              </ul>
+              <div className="mt-1 text-muted-foreground">You'll need to enter them again in the new period.</div>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>
               Cancel

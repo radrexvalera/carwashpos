@@ -151,6 +151,27 @@ export async function voidCashAdvanceRepayment(repaymentId: string) {
   if (error) throw error
 }
 
+// What deleting a draft period would silently undo: delete_payroll_period() puts every cash
+// advance deduction back on the advance's balance, and its manual deductions are removed with it.
+export async function getPeriodDeductionSummary(periodId: string) {
+  const { data: entries, error } = await supabase.from('payroll_entries').select('id').eq('payroll_period_id', periodId)
+  if (error) throw error
+  const entryIds = (entries ?? []).map((e) => e.id)
+  if (entryIds.length === 0) return { cashAdvanceCount: 0, cashAdvanceTotal: 0, deductionCount: 0, deductionTotal: 0 }
+  const [repayments, deductions] = await Promise.all([
+    supabase.from('cash_advance_repayments').select('amount').in('payroll_entry_id', entryIds),
+    supabase.from('payroll_deductions').select('amount').in('payroll_entry_id', entryIds),
+  ])
+  if (repayments.error) throw repayments.error
+  if (deductions.error) throw deductions.error
+  return {
+    cashAdvanceCount: repayments.data.length,
+    cashAdvanceTotal: repayments.data.reduce((sum, r) => sum + r.amount, 0),
+    deductionCount: deductions.data.length,
+    deductionTotal: deductions.data.reduce((sum, d) => sum + d.amount, 0),
+  }
+}
+
 export async function getCashAdvancesByIds(ids: string[]) {
   if (ids.length === 0) return []
   const { data, error } = await supabase.from('cash_advances').select('*').in('id', ids)

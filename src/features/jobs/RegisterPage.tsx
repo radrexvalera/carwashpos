@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Database } from '@/lib/supabase/types'
 import type { LocalJobServiceLine } from '@/lib/offline/types'
-import { createCustomer, createVehicle } from '@/features/vehicles/api/vehiclesApi'
+import { createCustomer, createVehicle, findVehicleByPlate } from '@/features/vehicles/api/vehiclesApi'
 import { EditVehicleDialog } from '@/features/vehicles/EditVehicleDialog'
 import { getActiveShift } from '@/features/shifts/api/shiftsApi'
 import { createJobOffline } from './api/jobMutations'
@@ -233,6 +233,15 @@ export function RegisterPage() {
     const effectiveCustomerName = (newCustomerName || (isCustomerMode ? nameQuery : '')).trim()
     setCreatingVehicle(true)
     try {
+      if (effectivePlate) {
+        const existing = await findVehicleByPlate(effectivePlate).catch(() => null)
+        if (existing) {
+          await db.vehicles.put(existing)
+          selectVehicle(existing)
+          toast.info(`${existing.plate_number} is already registered — selected it`)
+          return
+        }
+      }
       let customerId: string | null = prefillCustomerId
       if (!customerId && effectiveCustomerName) {
         customerId = await createCustomer({
@@ -286,7 +295,9 @@ export function RegisterPage() {
       selectVehicle(vehicle)
       toast.success('Vehicle added')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add vehicle')
+      const message =
+        err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : 'Failed to add vehicle'
+      toast.error(message.includes('vehicles_tenant_id_plate_number_key') ? 'That plate is already registered' : message)
     } finally {
       setCreatingVehicle(false)
       setPrefillCustomerId(null)

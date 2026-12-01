@@ -70,6 +70,17 @@ export async function updateVehicle(
 // itself when no real plate is given, deduped with a "(2)", "(3)", ... suffix on collision. Every
 // existing display site that just shows plate_number as a string keeps working unchanged;
 // plate_is_placeholder is purely a marker for the couple of UI spots that want to say "no plate".
+// Exact (case-insensitive) plate lookup straight from the server -- the Register page searches
+// the device's local cache, which can be missing a vehicle another device added.
+export async function findVehicleByPlate(plateNumber: string) {
+  // Escape LIKE wildcards so the match is exact.
+  const plate = plateNumber.trim().replace(/[\\%_]/g, (c) => `\\${c}`)
+  if (!plate) return null
+  const { data, error } = await supabase.from('vehicles').select('*').ilike('plate_number', plate).limit(1)
+  if (error) throw new Error(error.message)
+  return data?.[0] ?? null
+}
+
 export async function createVehicle(input: {
   tenantId: string
   customerId: string | null

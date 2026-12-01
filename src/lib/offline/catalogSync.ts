@@ -1,11 +1,23 @@
 import { db } from '@/lib/db/dexie'
 import { supabase } from '@/lib/supabase/client'
+import { fetchAllRows } from '@/lib/supabase/batch'
 
 // Refreshes the local read-cache from Supabase. Called once the tenant is known (after login) and
 // again on reconnect, so the POS can build tickets/jobs offline against whatever was last synced.
 // Pulling all vehicles/customers wholesale is fine at this shop's scale; if that ever becomes slow,
 // this is the place to switch to an incremental/paginated sync.
 export async function refreshCatalogCache() {
+  // Every table is paged: PostgREST silently caps a response at 1000 rows, and once a tenant
+  // passed 1000 vehicles the newest ones never reached this cache -- plate search on Register then
+  // missed returning customers and "Add vehicle" hit the unique-plate constraint.
+  const settle = async <T,>(p: Promise<T[]>) => {
+    try {
+      return { data: await p }
+    } catch (err) {
+      console.error('Catalog cache refresh failed for a table', err)
+      return { data: null }
+    }
+  }
   const [
     vehicleSizes,
     serviceCategories,
@@ -21,19 +33,19 @@ export async function refreshCatalogCache() {
     locations,
     settings,
   ] = await Promise.all([
-    supabase.from('vehicle_sizes').select('*'),
-    supabase.from('service_categories').select('*'),
-    supabase.from('services').select('*'),
-    supabase.from('service_prices').select('*'),
-    supabase.from('wash_bays').select('*'),
-    supabase.from('vehicle_makes').select('*'),
-    supabase.from('vehicle_models').select('*'),
-    supabase.from('employees').select('*'),
-    supabase.from('vehicles').select('*'),
-    supabase.from('customers').select('*'),
-    supabase.from('inventory_items').select('*'),
-    supabase.from('locations').select('*'),
-    supabase.from('settings').select('*'),
+    settle(fetchAllRows(() => supabase.from('vehicle_sizes').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('service_categories').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('services').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('service_prices').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('wash_bays').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('vehicle_makes').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('vehicle_models').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('employees').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('vehicles').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('customers').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('inventory_items').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('locations').select('*').order('id'))),
+    settle(fetchAllRows(() => supabase.from('settings').select('*').order('tenant_id'))),
   ])
 
   await db.transaction(
