@@ -65,21 +65,19 @@ export function SalesReportPage() {
   async function load(f: string = from, t: string = to) {
     setLoading(true)
     try {
-      const fromIso = new Date(`${f}T00:00:00`).toISOString()
-      const toIso = new Date(`${t}T23:59:59`).toISOString()
       const settings = profile ? await getSettings(profile.tenantId) : null
       const enabledGroups = enabledCategoryGroups(settings?.features)
       setGroups(enabledGroups)
 
       const [salesData, expensesData, cashAdvancesData, groupReportList] = await Promise.all([
         getSalesReport(
-          fromIso,
-          toIso,
+          f,
+          t,
           enabledGroups.map((g) => g.categoryName),
         ),
         getExpensesByCategory(f, t),
         getCashAdvancesSummary(f, t),
-        Promise.all(enabledGroups.map((g) => getCategoryGroupSalesReport(fromIso, toIso, g.categoryName))),
+        Promise.all(enabledGroups.map((g) => getCategoryGroupSalesReport(f, t, g.categoryName))),
       ])
       setSales(salesData)
       setExpenses(expensesData)

@@ -879,6 +879,7 @@ export interface Database {
           sale_number: string
           job_id: string | null
           shift_id: string
+          business_date: string
           subtotal: number
           discount_total: number
           tax_total: number

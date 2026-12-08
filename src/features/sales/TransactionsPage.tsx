@@ -49,9 +49,7 @@ export function TransactionsPage() {
         setSales(await listSalesByPlate(plate))
       } else {
         setActivePlateQuery('')
-        const fromIso = new Date(`${from}T00:00:00`).toISOString()
-        const toIso = new Date(`${to}T23:59:59`).toISOString()
-        setSales(await listSales(fromIso, toIso))
+        setSales(await listSales(from, to))
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to load transactions')

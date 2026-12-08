@@ -81,12 +81,13 @@ async function buildSaleRows(sales: { id: string; sale_number: string; created_a
   }))
 }
 
-export async function listSales(fromIso: string, toIso: string): Promise<SaleListRow[]> {
+// fromDate/toDate are sales days (YYYY-MM-DD) -- see getSalesReport.
+export async function listSales(fromDate: string, toDate: string): Promise<SaleListRow[]> {
   const { data: sales, error } = await supabase
     .from('sales')
     .select('*')
-    .gte('created_at', fromIso)
-    .lte('created_at', toIso)
+    .gte('business_date', fromDate)
+    .lte('business_date', toDate)
     .order('created_at', { ascending: false })
     .limit(200)
   if (error) throw error

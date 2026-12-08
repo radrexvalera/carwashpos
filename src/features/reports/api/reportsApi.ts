@@ -29,9 +29,13 @@ async function getServiceIdsForCategoryNames(categoryNames: string[]): Promise<S
 // discount, card fee, promotion/loyalty/membership discount -- apportioned between the two by each
 // side's share of that sale's line revenue, since those fields don't carry their own per-line
 // split. Per-line discounts need no apportioning; sale_items.discount_amount is already exact per line.
-export async function getSalesReport(fromIso: string, toIso: string, excludeCategoryNames: string[] = []) {
+// fromDate/toDate are sales days (YYYY-MM-DD): a sale counts on its shift's business_date, so a
+// shift that runs past midnight keeps adding to the day it was opened.
+export async function getSalesReport(fromDate: string, toDate: string, excludeCategoryNames: string[] = []) {
+  const fromIso = new Date(`${fromDate}T00:00:00`).toISOString()
+  const toIso = new Date(`${toDate}T23:59:59`).toISOString()
   const sales = await fetchAllRows(() =>
-    supabase.from('sales').select('*').gte('created_at', fromIso).lte('created_at', toIso).order('id'),
+    supabase.from('sales').select('*').gte('business_date', fromDate).lte('business_date', toDate).order('id'),
   )
 
   const completed = sales.filter((s) => s.status === 'completed')
@@ -172,7 +176,7 @@ const EMPTY_CATEGORY_GROUP_REPORT = {
 // promotion/loyalty/membership discount, and each payment -- apportioned by this sale's share of
 // this group's line revenue, the exact mirror of how getSalesReport() apportions the excluded
 // share. Per-line discounts need no apportioning; sale_items.discount_amount is already exact.
-export async function getCategoryGroupSalesReport(fromIso: string, toIso: string, categoryName: string) {
+export async function getCategoryGroupSalesReport(fromDate: string, toDate: string, categoryName: string) {
   const { data: category, error: catError } = await supabase
     .from('service_categories')
     .select('id, name')
@@ -206,7 +210,7 @@ export async function getCategoryGroupSalesReport(fromIso: string, toIso: string
   }
 
   const sales = await fetchAllRows(() =>
-    supabase.from('sales').select('*').gte('created_at', fromIso).lte('created_at', toIso).eq('status', 'completed').order('id'),
+    supabase.from('sales').select('*').gte('business_date', fromDate).lte('business_date', toDate).eq('status', 'completed').order('id'),
   )
   const saleIds = sales.map((s) => s.id)
   const saleById = new Map(sales.map((s) => [s.id, s]))
@@ -384,7 +388,7 @@ export async function getDashboardSummary(fromStr: string = localDateString(), t
 
   const [salesRows, expenseRows, activeJobsRes, completedRes, lowStockRes, commissionRes] = await Promise.all([
     fetchAllRows(() =>
-      supabase.from('sales').select('id, total, status, card_processing_fee').gte('created_at', fromIso).lte('created_at', toIso).order('id'),
+      supabase.from('sales').select('id, total, status, card_processing_fee').gte('business_date', fromStr).lte('business_date', toStr).order('id'),
     ),
     fetchAllRows(() =>
       supabase.from('expenses').select('id, amount, is_voided').gte('expense_date', fromStr).lte('expense_date', toStr).order('id'),
