@@ -52,6 +52,12 @@ export async function getJobForPayment(jobId: string) {
   const groupCategoryNames = new Set(CATEGORY_GROUPS.map((g) => g.categoryName.toLowerCase()))
   const matchedCategoryIds = new Set((categories ?? []).filter((c) => groupCategoryNames.has(c.name.toLowerCase())).map((c) => c.id))
   const matchedCategoryNames = [...new Set((categories ?? []).filter((c) => matchedCategoryIds.has(c.id)).map((c) => c.name))]
+  // The lines themselves -- since 0104 only these are commissioned by hand; every other line on the
+  // job still earns its automatic commission.
+  const categoryNameById = new Map((categories ?? []).map((c) => [c.id, c.name]))
+  const manualLines = (services ?? [])
+    .filter((s) => s.category_id && matchedCategoryIds.has(s.category_id))
+    .map((s) => ({ serviceName: s.name, categoryName: categoryNameById.get(s.category_id as string) ?? '' }))
 
   const { data: retailItems, error: retailError } = await supabase
     .from('inventory_stock_levels')
@@ -94,6 +100,7 @@ export async function getJobForPayment(jobId: string) {
     crewNames,
     crew,
     matchedCategoryNames,
+    manualLines,
   }
 }
 
@@ -143,6 +150,7 @@ export async function getJobForPaymentOffline(jobId: string, tenantId: string) {
     // any other offline gap in this fallback.
     crew: [] as { id: string; name: string }[],
     matchedCategoryNames: [] as string[],
+    manualLines: [] as { serviceName: string; categoryName: string }[],
   }
 }
 
@@ -188,6 +196,7 @@ export async function getJobForPaymentFromPendingLocal(jobId: string, tenantId: 
     // cached for a job that's never even synced yet.
     crew: [] as { id: string; name: string }[],
     matchedCategoryNames: [] as string[],
+    manualLines: [] as { serviceName: string; categoryName: string }[],
   }
 }
 

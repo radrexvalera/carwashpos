@@ -85,6 +85,9 @@ export function JobPaymentPage() {
   const [crew, setCrew] = useState<{ id: string; name: string }[]>([])
   const [isManualCommissionJob, setIsManualCommissionJob] = useState(false)
   const [manualCommissions, setManualCommissions] = useState<Record<string, string>>({})
+  // The Repaint / Tint & PPF lines that need a hand-entered commission (0104); the job's other
+  // lines are commissioned automatically.
+  const [manualLineNames, setManualLineNames] = useState<string[]>([])
   const [jobServices, setJobServices] = useState<JobService[]>([])
   const [discounts, setDiscounts] = useState<Record<string, string>>({})
   // A freebie is just a 100%-off discount on that one line under the hood (create_sale() needs no
@@ -138,6 +141,10 @@ export function JobPaymentPage() {
         setCrewNames(jobData.crewNames)
         setCrew(jobData.crew)
         setIsManualCommissionJob(matchesEnabledGroup(jobData.matchedCategoryNames, settingsData.features))
+        {
+          const enabledNames = new Set(enabledCategoryGroups(settingsData.features).map((g) => g.categoryName))
+          setManualLineNames(jobData.manualLines.filter((l) => enabledNames.has(l.categoryName)).map((l) => l.serviceName))
+        }
         setJobServices(jobData.jobServices)
         setRetailItems(jobData.retailItems)
         setLocationName(jobData.locationName)
@@ -224,9 +231,8 @@ export function JobPaymentPage() {
   const enteredAmount = Number(amount) || 0
   const changeDue = method === 'cash' && enteredAmount > remaining ? Math.round((enteredAmount - remaining) * 100) / 100 : 0
 
-  // These jobs skip auto-commission server-side (0098_tint_ppf_manual_commission.sql) -- every
-  // crew member needs an explicit figure here, since there's no formula to fall back on for
-  // whoever gets left blank.
+  // The Repaint / Tint & PPF lines skip auto-commission server-side (0104) -- every crew member
+  // needs an explicit figure for that work here, since there's no formula to fall back on.
   const manualCommissionsValid =
     !isManualCommissionJob ||
     (crew.length > 0 && crew.every((c) => manualCommissions[c.id] !== undefined && manualCommissions[c.id] !== '' && Number(manualCommissions[c.id]) >= 0))
@@ -566,8 +572,9 @@ export function JobPaymentPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              This job includes work that's commissioned manually for this business -- commission isn't calculated
-              automatically. Enter each crew member's commission below.
+              Enter each crew member's commission for{' '}
+              <span className="font-medium text-foreground">{manualLineNames.length ? manualLineNames.join(', ') : 'the Repaint / Tint & PPF work'}</span>{' '}
+              only. The job's other services are commissioned automatically. Enter 0 for anyone who didn't work on it.
             </p>
             {crew.length === 0 ? (
               <p className="text-sm text-destructive">No crew assigned to this job yet -- assign crew before collecting payment.</p>
