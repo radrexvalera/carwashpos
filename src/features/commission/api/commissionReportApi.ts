@@ -272,15 +272,18 @@ export async function getPayrollEntryJobBreakdown(payrollPeriodId: string, emplo
   return rows
 }
 
-// When each job's commission is dated: the later of its first (non-voided) payment and pickup
-// (job_commission_dates, migration 0102) -- the same date payroll uses to place it in a period.
+// When each job's commission is dated: the later of its first (non-voided) payment and pickup, each
+// counted by sales day -- the shift's opening day (job_commission_dates, migrations 0102/0105) -- the
+// same date payroll uses to place it in a period. Returned as a local-midnight string so
+// new Date(...) shows that exact day.
 async function loadCommissionDates(jobIds: string[]) {
   const rows = await fetchRowsIn(jobIds, (ids) =>
-    supabase.from('job_commission_dates').select('job_id, commission_at').in('job_id', ids).order('job_id'),
+    supabase.from('job_commission_dates').select('job_id, commission_date').in('job_id', ids).order('job_id'),
   )
-  return new Map(rows.map((r) => [r.job_id, r.commission_at]))
+  return new Map(rows.map((r) => [r.job_id, `${r.commission_date}T00:00:00`]))
 }
 
+// from/to are sales days (YYYY-MM-DD).
 export async function getCommissionReport(from: string, to: string) {
   // Scoped by the JOB's own completed_at, not commission_ledger's created_at -- a correction
   // (crew recomputed, a checkout discount applied, a card fee adjusted) is inserted whenever that
@@ -291,10 +294,10 @@ export async function getCommissionReport(from: string, to: string) {
   // database function.
   // Dated by payment (later of paid and picked up), matching payroll -- see loadCommissionDates().
   const jobsInRange = await fetchAllRows(() =>
-    supabase.from('job_commission_dates').select('job_id, commission_at').gte('commission_at', from).lte('commission_at', to).order('job_id'),
+    supabase.from('job_commission_dates').select('job_id, commission_date').gte('commission_date', from).lte('commission_date', to).order('job_id'),
   )
   const jobIdsInRange = jobsInRange.map((j) => j.job_id)
-  const commissionAtByJobId = new Map(jobsInRange.map((j) => [j.job_id, j.commission_at]))
+  const commissionAtByJobId = new Map(jobsInRange.map((j) => [j.job_id, `${j.commission_date}T00:00:00`]))
   if (jobIdsInRange.length === 0) return { grandTotal: 0, employees: [] }
 
   // No status filter -- a reversal row (negative commission_amount) must be summed in, not

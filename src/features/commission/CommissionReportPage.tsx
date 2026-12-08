@@ -21,9 +21,7 @@ export function CommissionReportPage() {
   async function load() {
     setLoading(true)
     try {
-      const fromIso = new Date(`${from}T00:00:00`).toISOString()
-      const toIso = new Date(`${to}T23:59:59`).toISOString()
-      setReport(await getCommissionReport(fromIso, toIso))
+      setReport(await getCommissionReport(from, to))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to load commission report')
     } finally {

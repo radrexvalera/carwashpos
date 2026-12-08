@@ -1385,6 +1385,7 @@ export interface Database {
           job_id: string
           tenant_id: string
           commission_at: string
+          commission_date: string
         }
         Relationships: []
       }
